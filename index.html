@@ -1,0 +1,264 @@
+ <!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banana Defense</title>
+<style>
+*{box-sizing:border-box}
+body{background:#10291e;color:#fff0c4;font:16px system-ui;max-width:650px;margin:auto;padding:12px}
+h1{text-align:center;font-size:25px}
+section{background:#254735;padding:14px;border-radius:16px;margin:10px 0}
+canvas{width:100%;border-radius:16px}
+button{background:#42694b;color:white;border:1px solid #86a67a;border-radius:10px;padding:12px;margin:4px;font:inherit}
+button:disabled{opacity:.4}
+progress{width:100%;accent-color:#eac65d}
+textarea{width:100%;background:#10291e;color:white}
+</style>
+</head>
+<body>
+<h1>🍌 Banana Defense</h1>
+<section id="status"></section>
+<canvas id="arena" width="1000" height="700"></canvas>
+<progress id="life"></progress>
+<section>
+<button id="start">Welle starten</button>
+<button id="auto">Auto-Wellen AUS</button>
+<button id="super">Supermodus</button>
+<button id="as">Auto-Super AUS</button>
+</section>
+<section id="up"></section>
+<section id="pets"></section>
+<section id="art"></section>
+<section>
+<button id="save">Speichern</button>
+<button id="export">Exportieren</button>
+<button id="import">Importieren</button>
+<textarea id="code"></textarea>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+let s={wave:1,gold:100,lv:Array(9).fill(0),
+art:Array(5).fill(0),pet:-1,charge:0,
+auto:false,as:false,best:0};
+try{
+let a=JSON.parse(localStorage.getItem("banana"));
+if(a&&a.lv)s=a;
+}catch(e){}
+const names=["Leben","Bananenkraft","Magietempo",
+"Reichweite","Regeneration","Goldbonus",
+"Ameisenglück","Superdauer","Superkraft"];
+const prices=[40,50,65,45,75,100,250,200,300];
+const pets=["🐉 Bananendrache","🧚 Heilungsfee",
+"🐝 Goldbiene","🦊 Kristallfuchs","🔥 Phönix"];
+const unlock=[10,15,20,30,50];
+let ants=[],running=false,spawned=0,
+clock=0,attack=0,boost=0,wait=3,t=0;
+function val(i){
+let n=[100,15,1.2,105,1,1,1,15,3][i]+
+[30,7,.25,15,1.5,.2,.1,2,.25][i]*s.lv[i];
+[5,0,2,1,7].forEach((k,j)=>{
+if(k===i)n*=1+[.05,.1,.15,.25,.5][j]*s.art[j];
+});
+if(s.pet===0&&i===1)n*=1.2;
+if(s.pet===1&&i===4)n+=3;
+if(s.pet===2&&i===5)n*=1.25;
+if(s.pet===4&&i===8)n*=1.3;
+return n;
+}
+let hp=val(0);
+function save(){
+try{localStorage.setItem("banana",JSON.stringify(s))}
+catch(e){}
+}
+function start(){
+if(running)return;
+if(hp<=0)hp=val(0);
+ants=[];spawned=0;clock=1;running=true;
+}
+function power(){
+if(s.charge>=50&&boost<=0&&running){
+s.charge=0;boost=val(7);
+}
+}
+$("start").onclick=start;
+$("auto").onclick=()=>{s.auto=!s.auto;wait=3;save()};
+$("as").onclick=()=>{s.as=!s.as;save()};
+$("super").onclick=power;
+$("save").onclick=()=>{save();alert("Spielstand gespeichert")};
+$("export").onclick=()=>$("code").value=JSON.stringify(s);
+$("import").onclick=()=>{
+try{
+let a=JSON.parse($("code").value);
+if(!Array.isArray(a.lv)||a.lv.length!==9||
+!Array.isArray(a.art)||a.art.length!==5||
+!Number.isFinite(a.gold)||!Number.isInteger(a.wave)
+||a.wave<1)throw Error();
+s=a;running=false;ants=[];hp=val(0);save();render();
+}catch(e){alert("Ungültiger Speichercode")}
+};
+function render(){
+$("up").innerHTML="<b>Upgrades</b><br>";
+names.forEach((n,i)=>{
+let b=document.createElement("button");
+let p=Math.ceil(prices[i]*1.54**s.lv[i]);
+b.textContent=n+" L"+s.lv[i]+" · "+p+" Gold";
+b.dataset.price=p;
+b.onclick=()=>{
+if(s.gold>=p){
+let old=val(0);
+s.gold-=p;s.lv[i]++;
+hp+=val(0)-old;save();render();
+}
+};
+$("up").append(b);
+});
+$("pets").innerHTML="<b>Begleiter</b><br>";
+pets.forEach((n,i)=>{
+let b=document.createElement("button");
+b.textContent=n+(s.wave<unlock[i]?
+" 🔒 Welle "+unlock[i]:s.pet===i?" ✓":"");
+b.disabled=s.wave<unlock[i];
+b.onclick=()=>{s.pet=s.pet===i?-1:i;save();render()};
+$("pets").append(b);
+});
+$("art").textContent="Artefakte: "+
+["🍀","💎","⚡","👑","🌌"].map((a,i)=>a+" "+s.art[i]).join(" · ");
+}
+const g=$("arena").getContext("2d");
+g.scale(2,2);
+function oval(x,y,a,b,c){
+g.fillStyle=c;g.beginPath();
+g.ellipse(x,y,a,b,0,0,Math.PI*2);g.fill();
+}
+function shape(d,c){
+g.fillStyle=c;g.fill(new Path2D(d));
+}
+function draw(){
+let z=g.createLinearGradient(0,0,0,350);
+z.addColorStop(0,"#85c9ef");
+z.addColorStop(1,"#83b85e");
+g.fillStyle=z;g.fillRect(0,0,500,350);
+oval(410,45,26,26,"#fff4b1");
+shape("M0 180 L110 35 L220 170 L320 20 L500 180 V240 H0Z","#799caa");
+shape("M110 35 L80 75 L140 75Z M320 20 L280 70 L360 70Z","#f2f9ed");
+for(let i=0;i<18;i++){
+let x=i*31,y=175+i*17%35;
+shape("M"+x+" "+(y-65)+" l-24 65 h48Z","#326d43");
+}
+oval(250,260,235,110,"#b8d68b");
+g.save();g.translate(250,210);
+if(boost>0)oval(0,0,70,80,"#ffe67099");
+let c=g.createLinearGradient(-45,0,45,0);
+c.addColorStop(0,"#e3a72b");
+c.addColorStop(.5,"#fff176");
+c.addColorStop(1,"#edbb28");
+shape("M20 -75 L30 -90 L45 -85 L37 -70 C60 -30 -5 22 30 65 C-45 82 -65 10 -30 -40 Q-10 -65 20 -75Z",c);
+oval(-10,-20,12,17,"white");
+oval(15,-20,12,17,"white");
+oval(-7,-18,5,8,"#26352b");
+oval(18,-18,5,8,"#26352b");
+shape("M-17 2 Q0 12 23 0 Q10 35 -17 2Z","#75472d");
+oval(-45,20,13,13,"white");
+oval(45,20,13,13,"white");
+g.restore();
+for(let a of ants){
+g.save();g.translate(a.x,a.y);
+if(a.k===2)g.scale(1.5,1.5);
+let c=["#ec8734","#ffcf38","#59dfff","#dc8eff"][a.r];
+if(a.k>=3&&a.r===0)c="#478eea";
+for(let j=0;j<6;j++){
+g.strokeStyle="#60432c";g.lineWidth=3;
+g.beginPath();g.moveTo(-15+j*6,5);
+g.lineTo(-22+j*9,17+Math.sin(t*12+j)*5);g.stroke();
+}
+oval(-15,0,15,12,c);
+oval(3,0,9,10,c);
+oval(17,-8,14,14,c);
+oval(12,-10,5,7,"white");
+oval(23,-10,5,7,"white");
+oval(13,-9,2,4,"#24332b");
+oval(24,-9,2,4,"#24332b");
+if(a.k===4)shape("M-28 -8 L-20 -30 L-10 -8 L0 -28 L8 -7Z","#8ffaff");
+g.restore();
+}
+if(s.pet>=0){
+g.font="30px system-ui";
+g.fillText(["🐉","🧚","🐝","🦊","🔥"][s.pet],
+230+Math.sin(t*.7)*155,270+Math.cos(t*.9)*35);
+}
+}
+let last=performance.now();
+function loop(now){
+let dt=Math.min(.05,(now-last)/1000);
+last=now;t+=dt;
+if(!running&&s.auto&&hp>0){
+wait-=dt;if(wait<=0)start();
+}
+if(running){
+boost=Math.max(0,boost-dt);
+if(s.as)power();
+hp=Math.min(val(0),hp+val(4)*dt);
+clock+=dt;
+let total=5+s.wave*2;
+if(clock>Math.max(.4,1.3-s.wave*.022)&&spawned<total){
+clock=0;spawned++;
+let angle=Math.random()*6.283,q=Math.random();
+let k=s.wave%5===0&&spawned===total?2:
+s.wave>=15&&q<.05?4:s.wave>=10&&q<.17?3:
+spawned%4===0&&s.wave>1?1:0;
+let r=Math.random(),l=Math.min(5,val(6));
+let rare=k===2?0:r<.005*l?3:r<.035*l?2:r<.135*l?1:0;
+ants.push({x:250+235*Math.cos(angle),
+y:225+120*Math.sin(angle),k,r:rare,
+h:(22+s.wave*10)*1.095**(s.wave-1)*[1,2.2,5,.8,4][k]});
+}
+for(let a of ants){
+let x=250-a.x,y=225-a.y,d=Math.hypot(x,y);
+if(d>40){
+let speed=(19+s.wave*1.4)*[1,1.25,.7,2,.7][a.k];
+if(s.pet===3)speed*=.85;
+a.x+=x/d*speed*dt;a.y+=y/d*speed*dt;
+}else hp-=(4+s.wave*1.15)*dt;
+}
+attack+=dt;
+if(attack>1/(val(2)*(boost>0?2:1))){
+let a=ants.find(a=>Math.hypot(a.x-250,a.y-225)<val(3));
+if(a){
+attack=0;a.h-=val(1)*(boost>0?val(8):1);
+if(a.h<=0){
+s.gold+=Math.ceil((7+s.wave*2)*[1,2.5,5,3,8][a.k]*[1,5,15,50][a.r]*val(5));
+s.charge=Math.min(50,s.charge+1);
+ants=ants.filter(b=>b!==a);
+}
+}
+}
+if(hp<=0){
+hp=0;running=false;save();
+}else if(spawned===total&&!ants.length){
+s.gold+=20*s.wave;s.best=s.wave;
+if(s.wave%5===0){
+let q=Math.random()*100;
+s.art[q<50?0:q<80?1:q<95?2:q<99?3:4]++;
+}
+s.wave++;running=false;wait=3;
+hp=Math.min(val(0),hp+val(0)*.25);
+save();render();
+}
+}
+draw();
+$("status").textContent="Welle "+s.wave+" | 🪙 "+Math.floor(s.gold)+" | Rekord "+s.best;
+$("life").max=val(0);$("life").value=hp;
+$("start").disabled=running;
+$("start").textContent=hp<=0?"Welle wiederholen":running?"Welle läuft":"Welle starten";
+$("auto").textContent="Auto-Wellen "+(s.auto?"AN":"AUS");
+$("as").textContent="Auto-Super "+(s.as?"AN":"AUS");
+$("super").textContent="Supermodus "+(boost>0?Math.ceil(boost)+"s":s.charge*2+"%");
+document.querySelectorAll("[data-price]").forEach(b=>b.disabled=s.gold<Number(b.dataset.price));
+requestAnimationFrame(loop);
+}
+render();requestAnimationFrame(loop);
+setInterval(save,8000);
+</script>
+</body>
+</html>
